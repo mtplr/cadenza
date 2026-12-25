@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Cadenza · Metronomo</title>
+  <meta name="description" content="Metronomo meccanico in 3D con esercizi, timer e accordatore." />
+  <meta name="theme-color" content="#120d0a" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
+  <link rel="stylesheet" href="style.css" />
+  <script type="importmap">
+    {"imports":{"three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/addons/"}}
+  </script>
+  <script type="module" src="src/main.js"></script>
+</head>
+<body>
+  <div id="loading" class="loading" role="status">
+    <div class="loading-metronome" aria-hidden="true"><i></i></div>
+    <p class="loading-name">Cadenza</p>
+    <p class="loading-text">Caricamento…</p>
+  </div>
+  <main class="app">
+    <section class="stage-wrap">
+      <div id="stage" class="stage"></div>
+      <div class="chips" role="status">
+        <span id="timerChip" class="chip" hidden></span>
+        <span id="exerciseChip" class="chip" hidden></span>
+        <span id="springChip" class="chip" hidden></span>
+        <span id="sessionChip" class="chip" hidden></span>
+        <span id="offlineChip" class="chip" hidden>Offline</span>
+      </div>
+      <button id="installBtn" type="button" class="ghost install" hidden>Installa</button>
+    </section>
+
+    <aside id="drawer" class="drawer" hidden>
+      <header class="drawer-head">
+        <h2 id="drawerTitle"></h2>
+        <button id="drawerClose" type="button" class="icon-btn" aria-label="Chiudi pannello">✕</button>
+      </header>
+
+      <section id="panel-exercise" class="panel" data-title="Esercizio di velocità" hidden>
+        <form id="exerciseForm">
+          <div class="grid2">
+            <label>Da (BPM)<input name="from" type="number" inputmode="numeric" min="40" max="208" value="60" required /></label>
+            <label>A (BPM)<input name="to" type="number" inputmode="numeric" min="40" max="208" value="120" required /></label>
+            <label>Cambia di (BPM)<input name="step" type="number" inputmode="numeric" min="1" max="40" value="4" required /></label>
+            <label>Ogni<input name="every" type="number" inputmode="numeric" min="1" max="600" value="4" required /></label>
+            <label>Unità<select name="unit"><option value="bars">battute</option><option value="seconds">secondi</option></select></label>
+            <label>Arrivato alla fine<select name="end"><option value="hold">resta lì</option><option value="stop">si ferma</option><option value="restart">ricomincia</option></select></label>
+          </div>
+          <button id="exerciseGo" type="submit" class="primary wide">Avvia esercizio</button>
+          <div class="row">
+            <input name="name" type="text" maxlength="40" placeholder="Nome (es. Scale maggiori)" aria-label="Nome dell'esercizio" />
+            <button id="exerciseSave" type="button">Salva</button>
+          </div>
+        </form>
+        <ul id="exerciseList" class="list"></ul>
+      </section>
+
+      <section id="panel-timer" class="panel" data-title="Timer di studio" hidden>
+        <p id="timerLeft" class="big-time">–:––</p>
+        <div class="presets">
+          <button type="button" data-minutes="5">5 min</button>
+          <button type="button" data-minutes="10">10 min</button>
+          <button type="button" data-minutes="15">15 min</button>
+          <button type="button" data-minutes="20">20 min</button>
+          <button type="button" data-minutes="30">30 min</button>
+          <button type="button" data-minutes="45">45 min</button>
+        </div>
+        <form id="timerForm" class="row">
+          <input name="minutes" type="number" inputmode="numeric" min="1" max="120" placeholder="Minuti (1-120)" aria-label="Minuti" required />
+          <button type="submit">Imposta</button>
+        </form>
+        <button id="timerClear" type="button" class="wide" hidden>Annulla timer</button>
+        <p class="hint">Conta solo mentre il metronomo suona. Alla fine suona il campanello e si ferma.</p>
+        <fieldset>
+          <legend>Sessione di studio</legend>
+          <p id="sessionTime" class="big-time">00:00</p>
+          <div class="row">
+            <button id="sessionToggle" type="button" class="wide">Avvia sessione</button>
+            <button id="sessionReset" type="button" class="danger" hidden>Azzera</button>
+          </div>
+        </fieldset>
+        <p class="hint">Tasto C, oppure tocca l'orologio per ingrandirlo e toccalo di nuovo.</p>
+      </section>
+
+      <section id="panel-tuner" class="panel" data-title="Accordatore" hidden>
+        <label>Strumento<select id="tunerInstrument"></select></label>
+        <output id="tunerNote" class="tuner-note">–</output>
+        <p id="tunerDetail" class="tuner-detail">&nbsp;</p>
+        <div id="tunerStrings" class="presets"></div>
+        <div class="row between">
+          <span>A di riferimento</span>
+          <span class="stepper">
+            <button id="a4Down" type="button" aria-label="Abbassa l'A di riferimento">−</button>
+            <b id="a4Value">440 Hz</b>
+            <button id="a4Up" type="button" aria-label="Alza l'A di riferimento">+</button>
+          </span>
+        </div>
+        <p id="tunerHint" class="hint" role="status"></p>
+        <p class="hint">Il simbolo in basso a sinistra sullo strumento passa al successivo (# = cromatico).</p>
+      </section>
+
+      <section id="panel-options" class="panel" data-title="Opzioni" hidden>
+        <fieldset>
+          <legend>Finitura</legend>
+          <div id="finishes" class="swatches"></div>
+        </fieldset>
+        <label>Campanello<select id="accentSelect"></select></label>
+        <label class="switch"><span>Carica a molla</span><input id="windUp" type="checkbox" role="switch" /></label>
+        <p class="hint">Con la molla attiva il metronomo si scarica in circa 20 minuti: gira la chiavetta per ricaricarlo.</p>
+        <button id="resetBtn" type="button" class="danger wide">Ripristina impostazioni</button>
+        <p class="hint">Comandi da tastiera: spazio avvia, frecce cambiano i BPM, T batte il tempo,<br />C avvia e ferma la sessione.<br />
+          Suono del tic: Joseph Sardin, BigSoundBank.com. Il microfono resta sul dispositivo.</p>
+      </section>
+    </aside>
+
+    <footer class="bar">
+      <div class="tempo">
+        <button id="bpmDown" type="button" class="round" aria-label="Più lento">−</button>
+        <div class="readout">
+          <input id="bpmValue" type="text" inputmode="numeric" maxlength="3" value="96" autocomplete="off" aria-label="Battiti al minuto: scrivi il valore e premi Invio" />
+          <select id="tempoName" aria-label="Andamento"></select>
+        </div>
+        <button id="bpmUp" type="button" class="round" aria-label="Più veloce">+</button>
+      </div>
+      <input id="bpmSlider" type="range" min="40" max="208" step="1" aria-label="Battiti al minuto" />
+      <div class="transport">
+        <button id="tapBtn" type="button" class="tap">Tap</button>
+        <button id="playBtn" type="button" class="primary play" aria-pressed="false">▶ Avvia</button>
+        <label class="volume"><span aria-hidden="true">🔊</span><input id="volume" type="range" min="0" max="1" step="0.01" aria-label="Volume" /></label>
+      </div>
+      <nav class="tabs">
+        <button type="button" data-panel="exercise" aria-expanded="false">Esercizio</button>
+        <button type="button" data-panel="timer" aria-expanded="false">Timer</button>
+        <button type="button" data-panel="tuner" aria-expanded="false">Accordatore</button>
+        <button type="button" data-panel="options" aria-expanded="false">Opzioni</button>
+      </nav>
+    </footer>
+  </main>
+
+  <dialog id="confirmDialog">
+    <form method="dialog">
+      <p id="confirmText"></p>
+      <div class="row end">
+        <button value="no" autofocus>Annulla</button>
+        <button value="yes" class="danger" id="confirmYes">Conferma</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>
