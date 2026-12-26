@@ -10,9 +10,12 @@ import { createStage } from "./scene/stage.js";
 import { toast } from "./ui/toast.js";
 import { initPwa, setKeepAwake } from "./ui/pwa.js";
 import { initTuner } from "./ui/tuner.js";
+import { createProgress } from "./ui/loading.js";
+import { resetEverything } from "./ui/reset.js";
 
 const STORE = "cadenza.settings";
 const SESSION_STORE = "cadenza.session"; // milliseconds studied
+const RESET_DONE = "cadenza.reset"; // sessionStorage: what to confirm after the reload
 const SWATCHES = { nero: "#101012", mogano: "#6d2312", noce: "#5a3b22", avorio: "#e8dfc4" };
 const $ = (id) => document.getElementById(id);
 
@@ -28,9 +31,11 @@ const settings = load();
 const spring = createSpring(settings.spring);
 
 let saveTimer = null;
+let wiping = false; // after "reset everything" nothing may be written back
 function writeSettings() {
   clearTimeout(saveTimer);
   saveTimer = null;
+  if (wiping) return;
   settings.spring = spring.energy;
   try {
     localStorage.setItem(STORE, JSON.stringify(settings));
@@ -45,6 +50,7 @@ window.addEventListener("pagehide", writeSettings);
 const session = createSession(Number(localStorage.getItem(SESSION_STORE)));
 const elapsed = () => session.elapsed(Date.now());
 function saveSession() {
+  if (wiping) return;
   try {
     localStorage.setItem(SESSION_STORE, String(Math.round(elapsed())));
   } catch {
@@ -80,6 +86,11 @@ const player = createPlayer({
   },
 });
 
+const progress = createProgress((value) => {
+  $("loadingBar").value = value;
+  $("loadingValue").textContent = `${value}%`;
+});
+
 let stage;
 try {
   stage = createStage($("stage"), {
@@ -96,6 +107,8 @@ try {
     scale: () => focusScale(),
     background: () => showPanel(null),
     resetSession: () => void resetSession(),
+    fileLoaded: (url, loaded, total) => progress.file(url, loaded, total),
+    roomLoading: (fraction) => progress.room(fraction),
     materialsFailed: () => toast("Materiali non caricati: grafica semplificata.", { error: true }),
   });
 } catch (error) {
@@ -179,7 +192,15 @@ async function start() {
 async function warnIfSilent() {
   const why = await player.silence();
   if (!why || !player.running) return;
-  toast(why === "muted" ? "Il volume è a zero: alza il cursore accanto ad Avvia." : "Il browser tiene l'audio bloccato: clicca un punto della pagina.", { error: true, duration: 6000, key: "audio" });
+  if (why === "blocked") warnBlocked();
+  else toast("Il volume è a zero: alza il cursore accanto ad Avvia.", { error: true, duration: 6000, key: "audio" });
+}
+function warnBlocked() {
+  toast("L'audio è bloccato.", { error: true, duration: 0, key: "audio", action: { label: "Riavvia audio", onClick: () => { player.rebuild(); void confirmAudio(); } } });
+}
+async function confirmAudio() {
+  if (await player.silence() === "blocked") warnBlocked();
+  else toast("Audio riavviato.", { key: "audio" });
 }
 
 function stop() {
@@ -496,6 +517,23 @@ $("resetBtn").addEventListener("click", async () => {
   toast("Impostazioni ripristinate.");
 });
 
+$("wipeBtn").addEventListener("click", async () => {
+  if (!(await ask("Cancellare tutto? Impostazioni, esercizi salvati, sessione e file scaricati. L'app si ricarica da zero.", "Cancella tutto"))) return;
+  stop();
+  showPanel(null); // closes the microphone too
+  wiping = true;
+  clearTimeout(saveTimer);
+  try {
+    await player.shutdown();
+    sessionStorage.setItem(RESET_DONE, await resetEverything());
+    window.location.reload();
+  } catch (error) {
+    wiping = false;
+    console.error(error);
+    toast("Ripristino non riuscito: riprova.", { error: true });
+  }
+});
+
 // ---- start ----
 initPwa();
 showBpm(settings.bpm);
@@ -503,9 +541,21 @@ setFinish(settings.finish);
 renderExercises();
 renderChips();
 showSession();
+const wiped = sessionStorage.getItem(RESET_DONE);
+if (wiped) {
+  sessionStorage.removeItem(RESET_DONE);
+  toast(wiped === "all" ? "Ripristino completato." : "Dati cancellati. Sei offline: l'app scaricata è stata tenuta.", { duration: 6000 });
+}
 // the sound is loaded at the first touch, inside a user gesture as iOS requires
-// every gesture also wakes an audio context the browser has suspended meanwhile
-for (const gesture of ["pointerdown", "keydown"]) window.addEventListener(gesture, () => void player.unlock().catch(() => {}));
+// every gesture also wakes an audio context the browser has suspended meanwhile; with a finger
+// only the end of the touch counts, and capture runs this before the button's own handler
+for (const gesture of ["pointerdown", "pointerup", "touchend", "click", "keydown"]) {
+  window.addEventListener(gesture, (event) => {
+    const pressed = (event.type === "click" || event.type === "keydown") && !event.target.closest?.(".toasts");
+    if (pressed && player.revive()) void confirmAudio();
+    void player.unlock().catch(() => {});
+  }, { capture: true });
+}
 setInterval(renderChips, 500);
 
 function animate(now) {
@@ -521,6 +571,7 @@ requestAnimationFrame(animate);
 
 // the start-up screen leaves once the materials are in and have been drawn
 void stage.ready.then(() => requestAnimationFrame(() => requestAnimationFrame(() => {
+  progress.done();
   $("loading").classList.add("done");
   setTimeout(() => $("loading").remove(), 500);
 })));

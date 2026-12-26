@@ -35,6 +35,10 @@ Wind it, drag the weight, practice against the clock and tune your instrument. N
 - Lights up green (±6 cents), yellow (±11) or red; reference A from 415 to 466 Hz
 - It rests next to the metronome: one tap picks it up
 
+**If something goes wrong**
+- Blocked audio can be restarted from the warning itself
+- *Ripristina tutto e ricarica* (in *Opzioni*) erases settings, saved exercises, the session and the downloaded files, then reloads the app. Offline it erases the data only
+
 ## Screenshots
 
 <table>

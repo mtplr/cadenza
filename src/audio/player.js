@@ -2,6 +2,7 @@
 import { createAudioClock, createConductor, START_PHASE } from "../engine/beat.js";
 import { createPractice } from "../engine/practice.js";
 import { createTimer } from "../engine/timer.js";
+import { setAudioSession } from "./mic.js";
 import { playBell, playRatchet, playTick, TICKS_URL } from "./sounds.js";
 
 const TICK_MS = 25;
@@ -29,24 +30,31 @@ export function createPlayer({ settings, spring, on }) {
   let timer = null;
   let pendingBpm = [];
   let count = 0; // beats scheduled in this run
+  let drill = null; // the exercise behind `practice`
+  let broken = false; // the sound was found blocked: replace the context at the next gesture
 
   const level = () => settings.volume ** 2 * 1.6;
   const latency = () => context.outputLatency || context.baseLatency || 0;
 
+  function create() {
+    const Context = window.AudioContext || window.webkitAudioContext;
+    setAudioSession("playback");
+    context = new Context({ latencyHint: "interactive" });
+    master = context.createGain();
+    const limiter = context.createDynamicsCompressor();
+    limiter.threshold.value = -3;
+    limiter.ratio.value = 12;
+    limiter.attack.value = 0.002;
+    master.gain.value = level();
+    master.connect(limiter).connect(context.destination);
+    broken = false;
+  }
+
   /** Must be called from a user gesture (iOS). */
   function unlock() {
-    if (!context) {
-      const Context = window.AudioContext || window.webkitAudioContext;
-      context = new Context({ latencyHint: "interactive" });
-      master = context.createGain();
-      const limiter = context.createDynamicsCompressor();
-      limiter.threshold.value = -3;
-      limiter.ratio.value = 12;
-      limiter.attack.value = 0.002;
-      master.gain.value = level();
-      master.connect(limiter).connect(context.destination);
-    }
-    if (context.state !== "running") void context.resume();
+    if (!context || context.state === "closed") create();
+    // refused outside a gesture: the next one tries again
+    if (context.state !== "running") context.resume().catch(() => {});
     loading ??= fetch(TICKS_URL)
       .then((response) => {
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -59,6 +67,23 @@ export function createPlayer({ settings, spring, on }) {
         throw new Error(`Suono non caricato: ${error.message}`);
       });
     return loading;
+  }
+
+  /**
+   * Replaces the audio context. Synchronous, so it stays inside the user gesture
+   * and a metronome that was playing is still playing when the click reaches it.
+   */
+  function rebuild() {
+    const resume = interval !== null && buffer !== null;
+    stop(); // the timer is paused on the old clock
+    context?.close().catch(() => {});
+    create();
+    context.resume().catch(() => {});
+    if (drill) { // its bars were counted on the old clock: it starts again
+      practice = createPractice(drill);
+      on.bpm(drill.from);
+    }
+    if (resume) run();
   }
 
   function schedule() {
@@ -100,7 +125,12 @@ export function createPlayer({ settings, spring, on }) {
 
   async function start() {
     await unlock();
+    run();
+  }
+
+  function run() {
     if (interval) return;
+    setAudioSession("playback");
     output = context.createGain();
     output.connect(master);
     accent = settings.accent;
@@ -133,12 +163,29 @@ export function createPlayer({ settings, spring, on }) {
   return {
     unlock,
     start,
+    rebuild,
+    /** To call on a click or key: replaces a context found blocked or closed. */
+    revive() {
+      if (!context || !(broken || context.state === "closed")) return false;
+      rebuild();
+      return true;
+    },
+    /** Closes the audio for good (before the app is wiped). */
+    async shutdown() {
+      stop();
+      await context?.close().catch(() => {});
+    },
     /** After a start: null if the sound can be heard, otherwise why not. */
     async silence() {
       if (!context) return null;
-      const before = context.currentTime;
+      const checked = context;
+      const before = checked.currentTime;
       await new Promise((resolve) => setTimeout(resolve, 400));
-      if (context.state !== "running" || context.currentTime === before) return "blocked";
+      if (checked !== context) return null; // replaced meanwhile
+      if (context.state !== "running" || context.currentTime === before) {
+        broken = true;
+        return "blocked";
+      }
       return settings.volume < 0.05 ? "muted" : null;
     },
     stop,
@@ -165,6 +212,7 @@ export function createPlayer({ settings, spring, on }) {
       barStart = count;
     },
     setExercise(exercise) {
+      drill = exercise;
       practice = exercise ? createPractice(exercise) : null;
       barStart = count;
     },

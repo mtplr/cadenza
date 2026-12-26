@@ -19,7 +19,8 @@
   <div id="loading" class="loading" role="status">
     <div class="loading-metronome" aria-hidden="true"><i></i></div>
     <p class="loading-name">Cadenza</p>
-    <p class="loading-text">Caricamento…</p>
+    <p class="loading-text">Caricamento… <span id="loadingValue" aria-hidden="true">0%</span></p>
+    <progress id="loadingBar" max="100" value="0" aria-label="Caricamento"></progress>
   </div>
   <main class="app">
     <section class="stage-wrap">
@@ -112,6 +113,8 @@
         <label class="switch"><span>Carica a molla</span><input id="windUp" type="checkbox" role="switch" /></label>
         <p class="hint">Con la molla attiva il metronomo si scarica in circa 20 minuti: gira la chiavetta per ricaricarlo.</p>
         <button id="resetBtn" type="button" class="danger wide">Ripristina impostazioni</button>
+        <button id="wipeBtn" type="button" class="danger wide">Ripristina tutto e ricarica</button>
+        <p class="hint">Se qualcosa non va (audio muto, app bloccata): cancella anche esercizi, sessione e file scaricati.</p>
         <p class="hint">Comandi da tastiera: spazio avvia, frecce cambiano i BPM, T batte il tempo,<br />C avvia e ferma la sessione.<br />
           Suono del tic: Joseph Sardin, BigSoundBank.com. Il microfono resta sul dispositivo.</p>
       </section>

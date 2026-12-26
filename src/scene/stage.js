@@ -52,7 +52,7 @@ function studio(pmrem, room) {
 
 /**
  * @param on {toggle(), bpm(bpm), nudge(steps), picked(), wind(amount), knob(), tuner(), instrument(), clock(), scale(), session(),
- *   resetSession(), background(), materialsFailed()}
+ *   resetSession(), background(), materialsFailed(), fileLoaded(url, loaded, total), roomLoading(fraction)}
  */
 export function createStage(host, on) {
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -114,7 +114,9 @@ export function createStage(host, on) {
     if (!failed) on.materialsFailed();
     failed = true;
   };
-  const room$ = loadRoom().then((room) => {
+  // every loader of three.js reports here
+  THREE.DefaultLoadingManager.onProgress = on.fileLoaded;
+  const room$ = loadRoom(on.roomLoading).then((room) => {
     scene.environment = studio(pmrem, room);
     scene.environmentIntensity = 0.8;
     scene.background = room;

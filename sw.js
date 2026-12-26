@@ -1,6 +1,6 @@
 // Service worker: app network-first (updates right away), vendor cache-first.
 // Bump CACHE_VERSION on every release and add every new served file to APP_SHELL.
-const CACHE_VERSION = "v10";
+const CACHE_VERSION = "v11";
 const CACHE = `cadenza-${CACHE_VERSION}`;
 
 const APP_SHELL = [
@@ -32,7 +32,9 @@ const APP_SHELL = [
   "src/scene/stage.js",
   "src/scene/textures.js",
   "src/theory/pitch.js",
+  "src/ui/loading.js",
   "src/ui/pwa.js",
+  "src/ui/reset.js",
   "src/ui/toast.js",
   "src/ui/tuner.js",
   "vendor/sounds/ticks.wav",
@@ -65,7 +67,7 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key))))
+      .then((keys) => Promise.all(keys.filter((key) => key.startsWith("cadenza-") && key !== CACHE).map((key) => caches.delete(key))))
       .then(() => self.clients.claim()),
   );
 });

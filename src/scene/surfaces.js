@@ -6,14 +6,21 @@ import { toTexture } from "./textures.js";
 
 const DIR = "vendor/textures/";
 
-export async function loadRoom() {
-  const texture = await new HDRLoader().setDataType(THREE.FloatType).loadAsync(`${DIR}room.hdr`);
+export async function loadRoom(onFraction) {
+  const texture = await new HDRLoader().setDataType(THREE.FloatType).loadAsync(`${DIR}room.hdr`, ({ loaded, total }) => {
+    if (total) onFraction?.(loaded / total);
+  });
   // the lamps of the room are very orange: kept, they would turn nickel into brass
   const pixels = texture.image.data;
   for (let i = 0; i < pixels.length; i += 4) {
     const grey = 0.2126 * pixels[i] + 0.7152 * pixels[i + 1] + 0.0722 * pixels[i + 2];
     for (let c = 0; c < 3; c += 1) pixels[i + c] += (grey - pixels[i + c]) * 0.6;
   }
+  // many phones cannot filter float textures and would draw the room black: hand it over as half float
+  const half = new Uint16Array(pixels.length);
+  for (let i = 0; i < pixels.length; i += 1) half[i] = THREE.DataUtils.toHalfFloat(Math.min(pixels[i], 65504));
+  texture.image.data = half;
+  texture.type = THREE.HalfFloatType;
   texture.mapping = THREE.EquirectangularReflectionMapping;
   return texture;
 }
