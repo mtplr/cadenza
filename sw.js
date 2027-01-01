@@ -1,6 +1,6 @@
 // Service worker: app network-first (updates right away), vendor cache-first.
 // Bump CACHE_VERSION on every release and add every new served file to APP_SHELL.
-const CACHE_VERSION = "v11";
+const CACHE_VERSION = "v12";
 const CACHE = `cadenza-${CACHE_VERSION}`;
 
 const APP_SHELL = [
